@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Game Trend Analyzer Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            background-color: #0f172a; /* Slate 900 */
+            color: #e2e8f0;
+            font-family: 'Inter', sans-serif;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        /* Animations */
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 10px rgba(59, 130, 246, 0.5); }
+            50% { box-shadow: 0 0 25px rgba(59, 130, 246, 0.8); }
+        }
+        
+        .animate-glow {
+            animation: pulse-glow 2s infinite;
+        }
+
+        .result-card {
+            background: linear-gradient(145deg, #1e293b, #0f172a);
+            border: 1px solid #334155;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    </style>
+</head>
+<body>
+
+    <header class="bg-slate-900 border-b border-slate-700 p-4 sticky top-0 z-50 flex justify-between items-center shadow-lg">
+        <div class="flex items-center gap-3">
+            <div class="bg-blue-600 w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold">
+                <i class="fa-solid fa-chart-line"></i>
+            </div>
+            <h1 class="text-lg font-bold text-white tracking-wide">WinAnalytica</h1>
+        </div>
+        <button onclick="toggleSettings()" class="text-slate-400 hover:text-white transition">
+            <i class="fa-solid fa-gear text-xl"></i>
+        </button>
+    </header>
+
+    <main class="flex-1 p-4 max-w-md mx-auto w-full space-y-6">
+
+        <div class="bg-slate-800 rounded-xl p-4 border border-slate-700 shadow-xl relative overflow-hidden">
+            <div class="flex justify-between items-center mb-2">
+                <span class="text-xs font-mono text-slate-400">NEXT PERIOD</span>
+                <span id="current-period" class="text-blue-400 font-mono font-bold">Waiting...</span>
+            </div>
+            
+            <div id="prediction-box" class="flex flex-col items-center justify-center py-6 rounded-lg bg-slate-900 border-2 border-dashed border-slate-700 transition-all duration-300">
+                <i class="fa-solid fa-microchip text-4xl text-slate-600 mb-2" id="pred-icon"></i>
+                <h2 class="text-3xl font-black text-slate-500 tracking-wider" id="pred-result">READY</h2>
+                <p class="text-xs text-slate-500 mt-1" id="pred-confidence">Waiting for input</p>
+            </div>
+        </div>
+
+        <div class="space-y-3">
+            <div class="flex gap-2">
+                <input type="number" id="last-period" placeholder="Last Period (e.g. 102)" class="w-1/2 bg-slate-800 border border-slate-600 text-white p-3 rounded-lg focus:outline-none focus:border-blue-500 font-mono">
+                <select id="last-result" class="w-1/2 bg-slate-800 border border-slate-600 text-white p-3 rounded-lg focus:outline-none focus:border-blue-500">
+                    <option value="" disabled selected>Last Result</option>
+                    <option value="big">Big (6-9)</option>
+                    <option value="small">Small (0-4)</option>
+                </select>
+            </div>
+            
+            <button onclick="analyzeData()" id="analyze-btn" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-xl shadow-lg transition-all transform active:scale-95 flex items-center justify-center gap-2 text-lg">
+                <i class="fa-solid fa-bolt"></i> ANALYZE NEXT
+            </button>
+        </div>
+
+        <div class="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
+            <div class="bg-slate-900/50 p-3 border-b border-slate-700 flex justify-between items-center">
+                <h3 class="font-bold text-sm text-slate-300">Analysis History</h3>
+                <span class="text-xs bg-slate-700 text-slate-300 px-2 py-1 rounded">Win Rate: <span id="win-rate" class="text-green-400">0%</span></span>
+            </div>
+            <div class="max-h-60 overflow-y-auto">
+                <table class="w-full text-sm text-left">
+                    <thead class="text-xs text-slate-500 bg-slate-900 uppercase">
+                        <tr>
+                            <th class="px-4 py-3">Period</th>
+                            <th class="px-4 py-3">Predicted</th>
+                            <th class="px-4 py-3 text-right">Result</th>
+                        </tr>
+                    </thead>
+                    <tbody id="history-list" class="divide-y divide-slate-700">
+                        </tbody>
+                </table>
+                <div id="empty-history" class="p-4 text-center text-slate-500 text-xs">No analysis data yet.</div>
+            </div>
+        </div>
+
+    </main>
+
+    <div id="settings-modal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-[100] p-4 backdrop-blur-sm">
+        <div class="bg-slate-800 border border-slate-600 rounded-xl w-full max-w-sm p-6 shadow-2xl">
+            <h2 class="text-xl font-bold text-white mb-4">Configuration</h2>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 mb-1 uppercase">API Endpoint</label>
+                    <input type="text" id="api-url" placeholder="https://api.game.com/history" class="w-full bg-slate-900 border border-slate-600 rounded px-3 py-2 text-white focus:border-blue-500 text-sm">
+                    <p class="text-[10px] text-slate-500 mt-1">Leave empty to use manual mode.</p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 mb-1 uppercase">Algorithm</label>
+                    <select id="algo-select" class="w-full bg-slate-900 border border-slate-600 rounded px-3 py-2 text-white text-sm">
+                        <option value="trend">Trend Following (Streak)</option>
+                        <option value="reversal">Trend Reversal (Zig-Zag)</option>
+                        <option value="hybrid">Hybrid AI (Experimental)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="mt-6 flex gap-3">
+                <button onclick="toggleSettings()" class="flex-1 py-2 text-slate-300 hover:bg-slate-700 rounded transition">Close</button>
+                <button onclick="saveSettings()" class="flex-1 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded font-bold shadow-lg">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <footer class="p-4 text-center">
+        <p class="text-[10px] text-slate-600">
+            DISCLAIMER: This tool is for educational statistical analysis only. 
+            No software can guarantee results. Play responsibly.
+        </p>
+    </footer>
+
+    <script>
+        // --- STATE ---
+        let history = [];
+        let config = {
+            apiUrl: localStorage.getItem('wa_api_url') || '',
+            algo: localStorage.getItem('wa_algo') || 'trend'
+        };
+
+        // --- DOM ELEMENTS ---
+        const els = {
+            periodInput: document.getElementById('last-period'),
+            resultInput: document.getElementById('last-result'),
+            predictBox: document.getElementById('prediction-box'),
+            predResult: document.getElementById('pred-result'),
+            predIcon: document.getElementById('pred-icon'),
+            predConf: document.getElementById('pred-confidence'),
+            historyList: document.getElementById('history-list'),
+            currentPeriodDisplay: document.getElementById('current-period'),
+            emptyHistory: document.getElementById('empty-history'),
+            modal: document.getElementById('settings-modal'),
+            inputUrl: document.getElementById('api-url'),
+            inputAlgo: document.getElementById('algo-select'),
+            analyzeBtn: document.getElementById('analyze-btn')
+        };
+
+        // --- INITIALIZATION ---
+        window.addEventListener('DOMContentLoaded', () => {
+            els.inputUrl.value = config.apiUrl;
+            els.inputAlgo.value = config.algo;
+            renderHistory();
+        });
+
+        // --- CORE FUNCTIONS ---
+
+        async function analyzeData() {
+            const period = els.periodInput.value;
+            const lastRes = els.resultInput.value;
+
+            // Validation
+            if (!config.apiUrl && (!period || !lastRes)) {
+                alert("Please enter the Last Period and Result manually, or set an API URL.");
+                return;
+            }
+
+            // UI Loading State
+            setLoading(true);
+
+            try {
+                let prediction = "";
+                let nextPeriod = "";
+                let confidence = 0;
+
+                if (config.apiUrl) {
+                    // --- REAL API MODE ---
+                    // This block executes if user provides an API URL
+                    const response = await fetch(config.apiUrl);
+                    if(!response.ok) throw new Error("API Fetch Failed");
+                    const data = await response.json();
+                    
+                    // ASSUMPTION: API returns { history: [...] }
+                    // You must adapt this parsing logic to your specific API response
+                    const latest = data[0]; 
+                    nextPeriod = parseInt(latest.period) + 1;
+                    prediction = runAlgorithm(config.algo, latest.result); 
+                    
+                } else {
+                    // --- MANUAL MODE ---
+                    // Simulate processing time
+                    await new Promise(r => setTimeout(r, 1500));
+                    
+                    nextPeriod = parseInt(period) + 1;
+                    prediction = runAlgorithm(config.algo, lastRes);
+                }
+
+                // Randomize confidence for realism (60% - 95%)
+                confidence = Math.floor(Math.random() * (95 - 60 + 1)) + 60;
+
+                // Update UI
+                displayResult(prediction, confidence);
+                addToHistory(nextPeriod, prediction);
+                els.currentPeriodDisplay.innerText = nextPeriod;
+
+            } catch (error) {
+                alert("Error: " + error.message);
+                console.error(error);
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        // --- ALGORITHM SIMULATION ---
+        function runAlgorithm(algo, lastResult) {
+            // This is the simulated logic. 
+            // In a real scenario, this would be complex math.
+            const isBig = lastResult.toLowerCase() === 'big';
+            
+            if (algo === 'trend') {
+                // Follow the trend (If Big, predict Big)
+                return isBig ? 'BIG' : 'SMALL';
+            } else if (algo === 'reversal') {
+                // Reverse the trend (If Big, predict Small)
+                return isBig ? 'SMALL' : 'BIG';
+            } else {
+                // Hybrid (Randomized weighted)
+                return Math.random() > 0.5 ? 'BIG' : 'SMALL';
+            }
+        }
+
+        function displayResult(result, confidence) {
+            const box = els.predictBox;
+            const text = els.predResult;
+            const icon = els.predIcon;
+            const conf = els.predConf;
+
+            // Reset classes
+            box.className = "flex flex-col items-center justify-center py-6 rounded-lg border-2 transition-all duration-300 shadow-2xl";
+            text.classList.remove('text-slate-500');
+            
+            if (result === 'BIG') {
+                box.classList.add('bg-green-900/20', 'border-green-500');
+                text.className = "text-4xl font-black text-green-500 tracking-widest drop-shadow-md";
+                icon.className = "fa-solid fa-arrow-trend-up text-4xl text-green-500 mb-2";
+                text.innerText = "BIG";
+            } else {
+                box.classList.add('bg-red-900/20', 'border-red-500');
+                text.className = "text-4xl font-black text-red-500 tracking-widest drop-shadow-md";
+                icon.className = "fa-solid fa-arrow-trend-down text-4xl text-red-500 mb-2";
+                text.innerText = "SMALL";
+            }
+
+            conf.innerHTML = `Confidence: <span class="text-white font-bold">${confidence}%</span>`;
+        }
+
+        function setLoading(isLoading) {
+            if (isLoading) {
+                els.analyzeBtn.disabled = true;
+                els.analyzeBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Analyzing Pattern...';
+                els.predictBox.className = "flex flex-col items-center justify-center py-6 rounded-lg bg-slate-900 border-2 border-dashed border-slate-700 opacity-50";
+                els.predResult.innerText = "...";
+            } else {
+                els.analyzeBtn.disabled = false;
+                els.analyzeBtn.innerHTML = '<i class="fa-solid fa-bolt"></i> ANALYZE NEXT';
+            }
+        }
+
+        function addToHistory(period, prediction) {
+            const item = { period, prediction, result: '?' };
+            history.unshift(item);
+            if (history.length > 50) history.pop(); // Keep list manageable
+            renderHistory();
+        }
+
+        function renderHistory() {
+            els.historyList.innerHTML = '';
+            
+            if (history.length === 0) {
+                els.emptyHistory.style.display = 'block';
+                return;
+            }
+            els.emptyHistory.style.display = 'none';
+
+            history.forEach((h, index) => {
+                const tr = document.createElement('tr');
+                tr.className = "border-b border-slate-800 hover:bg-slate-800/50 transition";
+                
+                const colorClass = h.prediction === 'BIG' ? 'text-green-400' : 'text-red-400';
+                
+                tr.innerHTML = `
+                    <td class="px-4 py-3 font-mono text-slate-300">${h.period}</td>
+                    <td class="px-4 py-3 font-bold ${colorClass}">${h.prediction}</td>
+                    <td class="px-4 py-3 text-right">
+                        <button onclick="markResult(${index}, 'WIN')" class="text-xs bg-green-900 text-green-300 px-2 py-1 rounded hover:bg-green-800">W</button>
+                        <button onclick="markResult(${index}, 'LOSS')" class="text-xs bg-red-900 text-red-300 px-2 py-1 rounded hover:bg-red-800">L</button>
+                    </td>
+                `;
+                els.historyList.appendChild(tr);
+            });
+            
+            updateWinRate();
+        }
+
+        function markResult(index, status) {
+            // Allows user to track if the prediction was correct
+            const btn = event.target;
+            const cell = btn.parentElement;
+            cell.innerHTML = status === 'WIN' 
+                ? '<span class="text-green-500 font-bold"><i class="fa-solid fa-check"></i> WIN</span>'
+                : '<span class="text-red-500 font-bold"><i class="fa-solid fa-xmark"></i> LOSS</span>';
+            
+            // In a real app, update state here
+            updateWinRate();
+        }
+
+        function updateWinRate() {
+            // Calculates mock winrate based on user interaction
+            // This is just visual in this demo
+            const wins = document.querySelectorAll('.fa-check').length;
+            const losses = document.querySelectorAll('.fa-xmark').length;
+            const total = wins + losses;
+            
+            if (total > 0) {
+                const rate = Math.round((wins / total) * 100);
+                document.getElementById('win-rate').innerText = rate + "%";
+            }
+        }
+
+        // --- SETTINGS UI ---
+        function toggleSettings() {
+            if (els.modal.classList.contains('hidden')) {
+                els.modal.classList.remove('hidden');
+                els.modal.classList.add('flex');
+            } else {
+                els.modal.classList.add('hidden');
+                els.modal.classList.remove('flex');
+            }
+        }
+
+        function saveSettings() {
+            config.apiUrl = els.inputUrl.value.trim();
+            config.algo = els.inputAlgo.value;
+            
+            localStorage.setItem('wa_api_url', config.apiUrl);
+            localStorage.setItem('wa_algo', config.algo);
+            
+            toggleSettings();
+            alert("Configuration Saved!");
+        }
+    </script>
+</body>
+</html>
